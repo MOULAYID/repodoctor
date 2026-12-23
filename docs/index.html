@@ -43,24 +43,24 @@ a{color:var(--accent)}
 <section>
   <h2>How it works</h2>
   <div class="grid">
-    <div class="card"><h3>1. Check</h3><p><code>repodoctor check owner/repo</code> — 20+ checks across README, license, CI, supply chain, and maintenance, each with evidence and a fix hint.</p></div>
-    <div class="card"><h3>2. Preview</h3><p><code>repodoctor fix owner/repo --dry-run</code> shows the exact safe fixes: LICENSE, SECURITY.md, dependabot, issue templates, workflow permissions, badges.</p></div>
+    <div class="card"><h3>1. Check</h3><p><code>python -m repodoctor check owner/repo</code> — 20+ checks across README, license, CI, supply chain, and maintenance, with evidence and fix hints where applicable.</p></div>
+    <div class="card"><h3>2. Preview</h3><p><code>python -m repodoctor fix owner/repo --dry-run</code> lists the planned files. Add <code>--show-content</code> to preview their contents: LICENSE, SECURITY.md, dependabot, issue templates, workflow permissions, badges.</p></div>
     <div class="card"><h3>3. Approve</h3><p>With <code>--yes</code> and your token, RepoDoctor opens <strong>one</strong> PR on its own branch. Never pushes to main. Never merges. You review; you decide.</p></div>
   </div>
 </section>
 
 <section id="quickstart">
   <h2>Quickstart</h2>
-  <p>Zero dependencies. Python 3.11+ standard library only.</p>
+  <p>Zero runtime dependencies. Python 3.11+ standard library only.</p>
 <pre>git clone https://github.com/MOULAYID/repodoctor
 cd repodoctor
 python -m repodoctor check MOULAYID/foundercrew
 python -m repodoctor fix MOULAYID/foundercrew --dry-run</pre>
-  <p>Real output against a real repo:</p>
+  <p>Example public audit output (trimmed). The score depends on the repository and API access.</p>
 <pre>RepoDoctor report for MOULAYID/foundercrew
 Health score: 93/100 (grade A)
 
-<span class="pass">[PASS]</span> README exists · CI workflow · actions pinned · tests present
+<span class="pass">[PASS]</span> README exists · CI workflow · actions checked for @main/@master · tests present
 <span class="warn">[WARN]</span> Dependabot config: No dependabot.yml.
 <span class="warn">[WARN]</span> SECURITY.md: No SECURITY.md.
 <span class="warn">[WARN]</span> Issue templates: No issue templates.
@@ -75,7 +75,7 @@ Health score: 93/100 (grade A)
     <tr><th>Area</th><th>Checks</th></tr>
     <tr><td>README</td><td>exists, substance, install + usage, badges, screenshot/demo</td></tr>
     <tr><td>Trust</td><td>LICENSE, SECURITY.md, CONTRIBUTING, issue templates</td></tr>
-    <tr><td>CI &amp; supply chain</td><td>workflow exists, actions pinned, permissions block, dependabot</td></tr>
+    <tr><td>CI &amp; supply chain</td><td>workflow exists, actions checked for @main/@master, permissions block, dependabot</td></tr>
     <tr><td>Repo setup</td><td>description, topics, website, branch protection, .gitignore, tests</td></tr>
     <tr><td>Maintenance</td><td>stale issues, aging PRs, releases, last-commit recency</td></tr>
   </table>
@@ -97,10 +97,10 @@ Health score: 93/100 (grade A)
 <section>
   <h2>FAQ</h2>
   <div class="grid">
-    <div class="card"><h3>Does it need a token?</h3><p>No for public audits. A token raises rate limits and is required only to open a fix PR.</p></div>
+    <div class="card"><h3>Does it need a token?</h3><p>No for public audits. A token raises rate limits and is required for private repos and fix PRs.</p></div>
     <div class="card"><h3>Will it spam my repo?</h3><p>No. Audits are read-only; fixes need <code>--yes</code> and arrive as one reviewable PR.</p></div>
     <div class="card"><h3>AI?</h3><p>Optional. With any OpenAI-compatible key, <code>--ai</code> adds README suggestions and issue triage. Without one, everything else works — no fake AI.</p></div>
-    <div class="card"><h3>Weekly check?</h3><p>Copy the example workflow and get a health report every Monday. It only reads.</p></div>
+    <div class="card"><h3>Weekly check?</h3><p>Copy the example workflow and get a health report every Monday. It reads by default.</p></div>
   </div>
 </section>
 

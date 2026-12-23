@@ -10,9 +10,9 @@ from unittest import mock
 
 from repodoctor.checks import run_checks, score
 from repodoctor.cli import main
-from repodoctor.fixes import estimated_score, plan_fixes
+from repodoctor.fixes import create_fix_pr, estimated_score, plan_fixes
 from repodoctor.report import as_html, as_json, markdown, terminal
-from repodoctor.sources import load_local, parse_repo
+from repodoctor.sources import GitHubError, load_local, parse_repo
 
 NOW = datetime(2026, 12, 23, tzinfo=timezone.utc)
 README = "# Demo\n\n" + "Install: pip install demo. Usage: demo run. " * 30 + \
@@ -77,6 +77,25 @@ class TestChecks(unittest.TestCase):
         ids = by_id(run_checks(data, now=NOW))
         self.assertEqual(ids["pinned_actions"]["status"], "fail")
 
+    def test_quoted_action_ref_is_checked(self):
+        data = good_data()
+        data["contents"][".github/workflows/tests.yml"] += '      - uses: "foo/bar@main"\n'
+        self.assertEqual(by_id(run_checks(data))["pinned_actions"]["status"], "fail")
+
+    def test_unavailable_contents_are_not_guessed(self):
+        data = good_data()
+        data["files"].add(".github/workflows/unavailable.yml")
+        del data["contents"]["README.md"]
+        checks = by_id(run_checks(data))
+        self.assertEqual(checks["readme"]["status"], "pass")
+        for key in ("readme_length", "readme_sections", "readme_badges", "readme_demo",
+                    "pinned_actions", "workflow_permissions"):
+            self.assertEqual(checks[key]["status"], "unknown", key)
+
+    def test_release_evidence_does_not_claim_a_total(self):
+        self.assertEqual(by_id(run_checks(good_data()))["releases"]["evidence"],
+                         "At least one release published.")
+
     def test_missing_workflow_permissions_warns(self):
         data = good_data()
         data["contents"][".github/workflows/tests.yml"] = \
@@ -98,6 +117,16 @@ class TestChecks(unittest.TestCase):
 
 
 class TestFixes(unittest.TestCase):
+    def test_branch_creation_failure_stops_all_writes(self):
+        plan = [{"path": "LICENSE", "action": "create", "content": "license"}]
+        with mock.patch("repodoctor.fixes._request", side_effect=[
+            {"default_branch": "main"}, {"object": {"sha": "base"}},
+            GitHubError("GitHub API 422 for git/refs"),
+        ]) as request:
+            with self.assertRaises(GitHubError):
+                create_fix_pr("o", "r", plan, "test-token", 0, 10)
+        self.assertEqual(request.call_count, 3)
+
     def test_plan_for_bad_repo(self):
         data = bad_data()
         plan = plan_fixes(data, run_checks(data, now=NOW), owner_name="Moulay")
@@ -147,6 +176,11 @@ class TestSourcesAndReports(unittest.TestCase):
                          ("MOULAYID", "foundercrew"))
         with self.assertRaises(ValueError):
             parse_repo("just-a-name")
+
+    def test_parse_repo_rejects_malformed_components(self):
+        for target in ("owner/repo?x", "owner//repo", "owner/repo#section", "owner/.."):
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                parse_repo(target)
 
     def test_load_local(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -212,6 +246,22 @@ class TestCli(unittest.TestCase):
             code, out = self._run(["fix", "o/r", "--dry-run"])
         self.assertEqual(code, 0)
         self.assertIn("Planned changes", out)
+
+    def test_show_content_displays_complete_files(self):
+        with mock.patch("repodoctor.cli.load_github", return_value=bad_data()):
+            code, out = self._run(["fix", "o/r", "--dry-run", "--show-content"])
+        self.assertEqual(code, 0)
+        self.assertIn("SOFTWARE.", out)
+
+    def test_check_preserves_json_under_cp1252(self):
+        data = good_data()
+        data["meta"]["description"] = "Example with characters: \u03bb and \u2014"
+        stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with stream, redirect_stdout(stream), mock.patch("repodoctor.cli.load_github", return_value=data):
+            self.assertEqual(main(["check", "o/r", "--format", "json"]), 0)
+            stream.flush()
+            report = json.loads(stream.buffer.getvalue().decode("cp1252"))
+        self.assertIn(data["meta"]["description"], str(report))
 
     def test_report_json_cli(self):
         with tempfile.TemporaryDirectory() as tmp:

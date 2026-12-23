@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import textwrap
 
 from . import __version__
 from .ai import ai_configured, ai_suggestions
@@ -86,7 +87,7 @@ def cmd_fix(args):
     for item in plan:
         print(f"  {item['action']:6} {item['path']} - {item['reason']}")
         if args.show_content:
-            print("  " + "\n  ".join(item["content"].splitlines()[:20]))
+            print(textwrap.indent(item["content"].rstrip("\n"), "  "))
     if args.dry_run or args.local:
         print("\nDry run: nothing was changed."
               + (" Local mode never writes; run fix on owner/repo to open a PR."
@@ -94,7 +95,7 @@ def cmd_fix(args):
         return 0
     if not args.yes:
         print("\nApproval required: re-run with --yes to create branch "
-              f"repodoctor/fixes-<date> and open ONE pull request. "
+              f"repodoctor/fixes-<date>-<id> and open ONE pull request. "
               "RepoDoctor never pushes to the default branch and never merges.")
         return 2
     token = os.environ.get("GITHUB_TOKEN")
@@ -145,7 +146,7 @@ def build_parser():
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         try:
-            stream.reconfigure(errors="replace")
+            stream.reconfigure(errors="backslashreplace")
         except (AttributeError, ValueError):
             pass
     args = build_parser().parse_args(argv)

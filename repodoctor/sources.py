@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import urllib.error
 import urllib.request
@@ -42,8 +43,9 @@ def parse_repo(text):
     for prefix in ("https://github.com/", "http://github.com/", "github.com/"):
         if text.startswith(prefix):
             text = text[len(prefix):]
-    parts = [p for p in text.split("/") if p]
-    if len(parts) != 2:
+    parts = text.rstrip("/").split("/")
+    if (len(parts) != 2 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", parts[0])
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+", parts[1]) or parts[1] in (".", "..")):
         raise ValueError(f"Expected owner/repo, got: {text!r}")
     return parts[0], parts[1]
 

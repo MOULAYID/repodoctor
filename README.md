@@ -15,13 +15,15 @@ Website / demo: https://moulayid.github.io/repodoctor/
 
 ## Quickstart
 
-No dependencies. Python 3.11+ standard library only.
+No runtime dependencies. Python 3.11+ standard library only.
 
 ```bash
 git clone https://github.com/MOULAYID/repodoctor
 cd repodoctor
 python -m repodoctor check MOULAYID/foundercrew
 ```
+
+The examples below use `owner/repo` as a placeholder. The bare `repodoctor` command requires installing the package.
 
 That audits a public repo through the GitHub API (no token needed; set
 `GITHUB_TOKEN` for higher rate limits or private repos). Audit a local folder
@@ -39,15 +41,15 @@ python -m repodoctor fix MOULAYID/foundercrew --dry-run
 
 ## Example output
 
-Real output against a real repo (trimmed):
+Example public audit output (trimmed). The score depends on the repository and API access.
 
 ```text
 RepoDoctor report for MOULAYID/foundercrew
 Health score: 93/100 (grade A)
 
-[PASS] README exists: README.md present (17000 chars).
+[PASS] README exists: README.md present (17558 chars).
 [PASS] CI workflow: 1 workflow(s): .github/workflows/tests.yml
-[PASS] Actions pinned (not @main/@master): No @main/@master action refs.
+[PASS] Actions avoid @main/@master: No @main/@master action refs.
 [WARN] Dependabot config: No dependabot.yml.
        fix: Add dependabot.yml for dependency + action updates.
 [WARN] SECURITY.md: No SECURITY.md.
@@ -64,7 +66,7 @@ Health score: 93/100 (grade A)
 |---|---|
 | README | exists, substance, install + usage sections, badges, screenshot/demo link |
 | Trust | LICENSE, SECURITY.md, CONTRIBUTING, issue templates |
-| CI & supply chain | workflow exists, actions pinned (not `@main`), workflow `permissions:` block, dependabot |
+| CI & supply chain | workflow exists, actions checked for `@main`/`@master`, workflow `permissions:` block, dependabot |
 | Repo setup | description, topics, website, branch protection, `.gitignore`, tests present |
 | Maintenance | stale issues (>90d), aging PRs (>30d), releases, last-commit recency |
 
@@ -76,8 +78,9 @@ never guessed.
 ## Fix pull requests (approval-gated)
 
 ```bash
-python -m repodoctor fix owner/repo --dry-run   # preview, changes nothing
-GITHUB_TOKEN=... python -m repodoctor fix owner/repo --yes
+python -m repodoctor fix owner/repo --dry-run   # preview file list, changes nothing
+python -m repodoctor fix owner/repo --dry-run --show-content
+python -m repodoctor fix owner/repo --yes       # requires GITHUB_TOKEN in the environment
 ```
 
 For safe mechanical fixes, RepoDoctor generates exact file contents:
@@ -85,7 +88,7 @@ For safe mechanical fixes, RepoDoctor generates exact file contents:
 issue templates, language-aware `.gitignore`, a README badge row, and
 least-privilege `permissions:` blocks for workflows.
 
-With `--yes` and your token it creates branch `repodoctor/fixes-<date>`,
+With `--yes` and your token it creates branch `repodoctor/fixes-<date>-<id>`,
 commits those files, and opens **one** PR explaining what and why per file,
 with the score before/after estimate.
 
@@ -110,7 +113,7 @@ With any OpenAI-compatible key (OpenAI, Gemini, Ollama, …), `--ai` adds
 LLM-written README improvements and an issue-triage summary:
 
 ```bash
-REPODOCTOR_API_KEY=... python -m repodoctor check owner/repo --ai
+python -m repodoctor check owner/repo --ai     # requires REPODOCTOR_API_KEY in the environment
 # optional: REPODOCTOR_BASE_URL, REPODOCTOR_MODEL
 ```
 
@@ -121,7 +124,7 @@ Without a key everything else works fully. RepoDoctor never fakes AI output.
 Copy [`examples/weekly-health.yml`](examples/weekly-health.yml) into your repo
 as `.github/workflows/repodoctor.yml`: it audits your repo every Monday and
 puts the report in the workflow summary (optionally as a tracking issue). It
-only reads; fix PRs are still opened by you, locally, with `--yes`.
+reads by default; fix PRs are still opened by you, locally, with `--yes`.
 
 ## How it compares
 
@@ -140,12 +143,12 @@ the right access.
 ## FAQ
 
 **Does it need a token?** No for public-repo audits. `GITHUB_TOKEN` raises
-rate limits and is required only to open a fix PR.
+rate limits and is required for private repos and fix PRs.
 
 **Will it spam my repo?** No. Audits are read-only; fixes need `--yes`, land on
 one branch, and arrive as one reviewable PR.
 
-**Windows?** Yes — output is ASCII-safe and CI runs Windows + Ubuntu on
+**Windows?** Yes — console output escapes characters unsupported by its encoding and CI runs Windows + Ubuntu on
 Python 3.11 and 3.14.
 
 **Why not just a checklist?** Because the checklist is the easy part. The

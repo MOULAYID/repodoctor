@@ -54,6 +54,16 @@ def run_checks(data, now=None):
         checks.append(_check("readme", "README exists", FAIL,
                              "No README file found.",
                              "Add a README with what it does, install, and usage.", 10))
+    elif readme_path not in contents:
+        checks.append(_check("readme", "README exists", PASS,
+                             f"{readme_path} present; contents unavailable.", "", 10))
+        for cid, title, weight in (
+            ("readme_length", "README has substance", 4),
+            ("readme_sections", "README install + usage", 6),
+            ("readme_badges", "README badges", 3),
+            ("readme_demo", "Screenshot / demo link", 3),
+        ):
+            checks.append(_check(cid, title, UNKNOWN, "README contents unavailable.", "", weight))
     else:
         checks.append(_check("readme", "README exists", PASS,
                              f"{readme_path} present ({len(readme)} chars).", "", 10))
@@ -112,25 +122,28 @@ def run_checks(data, now=None):
                          "" if workflows else "Add a CI workflow that runs your tests.", 8))
 
     if workflows:
+        unread = [w for w in workflows if w not in contents]
         wf_text = "\n".join(contents.get(w, "") for w in workflows)
-        unpinned = sorted(set(re.findall(r"uses:\s*[\w.-]+/[\w.-]+@(main|master)\b", wf_text)))
+        action_ref = r"""(?m)^\s*(?:-\s*)?uses:\s*['"]?[\w./-]+@[\w./-]+"""
+        unpinned = sorted({ref.rsplit("@", 1)[1] for ref in re.findall(action_ref, wf_text)
+                           if ref.rsplit("@", 1)[1] in ("main", "master")})
         if unpinned:
-            checks.append(_check("pinned_actions", "Actions pinned (not @main/@master)", FAIL,
+            checks.append(_check("pinned_actions", "Actions avoid @main/@master", FAIL,
                                  f"Unpinned action refs: @{', @'.join(unpinned)}.",
                                  "Pin actions to a version tag or full SHA.", 4))
-        elif "uses:" in wf_text:
-            checks.append(_check("pinned_actions", "Actions pinned (not @main/@master)", PASS,
-                                 "No @main/@master action refs.", "", 4))
+        elif unread:
+            checks.append(_check("pinned_actions", "Actions avoid @main/@master", UNKNOWN,
+                                 "Some workflow contents unavailable.", "", 4))
         else:
-            checks.append(_check("pinned_actions", "Actions pinned (not @main/@master)", UNKNOWN,
-                                 "Workflow contents unavailable.", "", 4))
+            checks.append(_check("pinned_actions", "Actions avoid @main/@master", PASS,
+                                 "No @main/@master action refs.", "", 4))
         missing_perm = [w for w in workflows
-                        if contents.get(w) and not re.search(r"(?m)^permissions\s*:", contents[w])]
+                        if w in contents and not re.search(r"(?m)^permissions\s*:", contents[w])]
         if missing_perm:
             checks.append(_check("workflow_permissions", "Workflow permissions block", WARN,
                                  f"No top-level permissions in: {', '.join(missing_perm)}.",
                                  "Add 'permissions: contents: read' (least privilege).", 4))
-        elif any(contents.get(w) for w in workflows):
+        elif not unread:
             checks.append(_check("workflow_permissions", "Workflow permissions block", PASS,
                                  "All workflows declare permissions.", "", 4))
         else:
@@ -221,8 +234,8 @@ def run_checks(data, now=None):
             checks.append(_check("releases", "Releases", UNKNOWN, "Release data unavailable.", "", 3))
         else:
             checks.append(_check("releases", "Releases", PASS if rel else WARN,
-                                 f"{rel} release(s)." if rel else "No releases published.",
-                                 "" if rel else "Tag a release so users can pin a version.", 3))
+                                 "At least one release published." if rel else "No releases published.",
+                                 "" if rel else "Publish a GitHub Release so users can find a version.", 3))
 
     days = _days_since(data.get("last_commit"), now)
     if days is None:
