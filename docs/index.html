@@ -44,7 +44,7 @@ a{color:var(--accent)}
   <h2>How it works</h2>
   <div class="grid">
     <div class="card"><h3>1. Check</h3><p><code>python -m repodoctor check owner/repo</code> — 20+ checks across README, license, CI, supply chain, and maintenance, with evidence and fix hints where applicable.</p></div>
-    <div class="card"><h3>2. Preview</h3><p><code>python -m repodoctor fix owner/repo --dry-run</code> lists the planned files. Add <code>--show-content</code> to preview their contents: LICENSE, SECURITY.md, dependabot, issue templates, workflow permissions, badges.</p></div>
+    <div class="card"><h3>2. Preview</h3><p><code>python -m repodoctor fix owner/repo --dry-run</code> shows the planned files and their unified diffs: LICENSE, SECURITY.md, dependabot, issue templates, workflow permissions, badges.</p></div>
     <div class="card"><h3>3. Approve</h3><p>With <code>--yes</code> and your token, RepoDoctor opens <strong>one</strong> PR on its own branch. Never pushes to main. Never merges. You review; you decide.</p></div>
   </div>
 </section>
@@ -56,6 +56,8 @@ a{color:var(--accent)}
 cd repodoctor
 python -m repodoctor check MOULAYID/foundercrew
 python -m repodoctor fix MOULAYID/foundercrew --dry-run</pre>
+  <p>To reuse one audit offline, save it with <code>check --save-audit audit.json</code>
+  and pass <code>--from-audit audit.json</code> to a dry-run or report export.</p>
   <p>Example public audit output (trimmed). The score depends on the repository and API access.</p>
 <pre>RepoDoctor report for MOULAYID/foundercrew
 Health score: 93/100 (grade A)

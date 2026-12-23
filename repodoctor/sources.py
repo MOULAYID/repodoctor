@@ -112,7 +112,7 @@ def load_local(path):
             if (any(k in low for k in _WANT_CONTENT) and "/" not in rel) or \
                     rel.startswith(".github/workflows/"):
                 try:
-                    contents[rel] = p.read_text(encoding="utf-8", errors="replace")[:200_000]
+                    contents[rel] = p.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     pass
     last_commit = None
