@@ -41,11 +41,11 @@ python -m repodoctor fix MOULAYID/foundercrew --dry-run
 
 ## Example output
 
-Example public audit output (trimmed). The score depends on the repository and API access.
+Example from the anonymous v0.2.0 Windows smoke test (trimmed). The score depends on the repository and API access.
 
 ```text
 RepoDoctor report for MOULAYID/foundercrew
-Health score: 93/100 (grade A)
+Health score: 95/100 (grade A)
 Audit coverage: 22/23 checks evaluated (1 unknown).
   Unknown - Branch protection: Could not read protection (needs admin/token).
 
@@ -57,9 +57,9 @@ Audit coverage: 22/23 checks evaluated (1 unknown).
 [WARN] SECURITY.md: No SECURITY.md.
        fix: Add SECURITY.md with a private reporting path.
 [WARN] Issue templates: No issue templates.
-[WARN] Releases: No releases published.
+[PASS] Releases: At least one release published.
 
-0 fail, 4 warn. Run 'repodoctor fix <owner/repo> --dry-run' to preview safe fixes.
+0 fail, 3 warn. Run 'repodoctor fix <owner/repo> --dry-run' to preview safe fixes.
 ```
 
 ## What it checks
