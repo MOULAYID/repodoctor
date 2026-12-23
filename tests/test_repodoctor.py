@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 import unittest
+from urllib.error import HTTPError
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -12,7 +13,7 @@ from repodoctor.checks import run_checks, score
 from repodoctor.cli import main
 from repodoctor.fixes import create_fix_pr, estimated_score, plan_fixes
 from repodoctor.report import as_html, as_json, markdown, terminal
-from repodoctor.sources import GitHubError, load_local, parse_repo
+from repodoctor.sources import GitHubError, _request, load_local, parse_repo
 
 NOW = datetime(2026, 12, 23, tzinfo=timezone.utc)
 README = "# Demo\n\n" + "Install: pip install demo. Usage: demo run. " * 30 + \
@@ -182,6 +183,16 @@ class TestSourcesAndReports(unittest.TestCase):
             with self.subTest(target=target), self.assertRaises(ValueError):
                 parse_repo(target)
 
+    def test_rate_limit_has_actionable_error(self):
+        for token in (None, "test-token"):
+            with self.subTest(authenticated=bool(token)):
+                error = HTTPError("https://api.github.com/repos/o/r", 403, "Forbidden",
+                                  {"X-RateLimit-Remaining": "0"}, io.BytesIO(b"Rate limit exceeded"))
+                with mock.patch("repodoctor.sources.urllib.request.urlopen", side_effect=error):
+                    with self.assertRaisesRegex(GitHubError, "GitHub API rate limit reached") as caught:
+                        _request("https://api.github.com/repos/o/r", token)
+                self.assertEqual("set GITHUB_TOKEN" in str(caught.exception), not token)
+
     def test_load_local(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -252,6 +263,15 @@ class TestCli(unittest.TestCase):
             code, out = self._run(["fix", "o/r", "--dry-run", "--show-content"])
         self.assertEqual(code, 0)
         self.assertIn("SOFTWARE.", out)
+
+    def test_terminal_escapes_unsupported_characters_under_cp1252(self):
+        data = good_data()
+        data["meta"]["description"] = "Example description: \u03bb and \u2014"
+        stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with stream, redirect_stdout(stream), mock.patch("repodoctor.cli.load_github", return_value=data):
+            self.assertEqual(main(["check", "o/r"]), 0)
+            stream.flush()
+            self.assertIn(r"\u03bb", stream.buffer.getvalue().decode("cp1252"))
 
     def test_check_preserves_json_under_cp1252(self):
         data = good_data()

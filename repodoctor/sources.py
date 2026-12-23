@@ -29,8 +29,16 @@ def _request(url, token=None, accept="application/vnd.github+json", method="GET"
         with urllib.request.urlopen(req, timeout=30) as resp:
             body = resp.read()
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", "replace")[:300]
-        raise GitHubError(f"GitHub API {exc.code} for {url}: {detail}") from exc
+        with exc:
+            detail = exc.read().decode("utf-8", "replace")
+        if exc.code in (403, 429) and (
+            exc.code == 429 or exc.headers.get("X-RateLimit-Remaining") == "0"
+            or exc.headers.get("Retry-After") or "rate limit exceeded" in detail.lower()
+        ):
+            advice = ("Wait for the GitHub API quota to reset." if token else
+                      "Wait for the GitHub API quota to reset or set GITHUB_TOKEN.")
+            raise GitHubError(f"GitHub API rate limit reached. {advice}") from exc
+        raise GitHubError(f"GitHub API {exc.code} for {url}: {detail[:300]}") from exc
     except urllib.error.URLError as exc:
         raise GitHubError(f"Network error reaching GitHub: {exc.reason}") from exc
     if "raw" in accept:

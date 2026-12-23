@@ -25,9 +25,9 @@ python -m repodoctor check MOULAYID/foundercrew
 
 The examples below use `owner/repo` as a placeholder. The bare `repodoctor` command requires installing the package.
 
-That audits a public repo through the GitHub API (no token needed; set
-`GITHUB_TOKEN` for higher rate limits or private repos). Audit a local folder
-instead:
+Public audits use GitHub's anonymous quota by default. Each audit makes several
+API requests, so repeated checks, previews, and exports can exhaust that quota.
+Set `GITHUB_TOKEN` for higher limits or private repos. Audit a local folder instead:
 
 ```bash
 python -m repodoctor check --local .
@@ -70,7 +70,7 @@ Health score: 93/100 (grade A)
 | Repo setup | description, topics, website, branch protection, `.gitignore`, tests present |
 | Maintenance | stale issues (>90d), aging PRs (>30d), releases, last-commit recency |
 
-Each check is pass / warn / fail with evidence and a fix hint. The score is
+Checks show evidence and include a fix hint where applicable. The score is
 weighted; checks that can't be read (e.g. branch protection without admin
 access, API-only checks in local mode) are marked unknown and excluded —
 never guessed.
