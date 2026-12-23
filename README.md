@@ -46,6 +46,8 @@ Example public audit output (trimmed). The score depends on the repository and A
 ```text
 RepoDoctor report for MOULAYID/foundercrew
 Health score: 93/100 (grade A)
+Audit coverage: 22/23 checks evaluated (1 unknown).
+  Unknown - Branch protection: Could not read protection (needs admin/token).
 
 [PASS] README exists: README.md present (17558 chars).
 [PASS] CI workflow: 1 workflow(s): .github/workflows/tests.yml
@@ -70,10 +72,15 @@ Health score: 93/100 (grade A)
 | Repo setup | description, topics, website, branch protection, `.gitignore`, tests present |
 | Maintenance | stale issues (>90d), aging PRs (>30d), releases, last-commit recency |
 
-Checks show evidence and include a fix hint where applicable. The score is
-weighted; checks that can't be read (e.g. branch protection without admin
-access, API-only checks in local mode) are marked unknown and excluded —
-never guessed.
+Checks show evidence and include a fix hint where applicable. Audit coverage
+counts the checks evaluated as pass, warn, or fail out of all checks listed for
+the audit. Each unknown check appears with its reason and is excluded from the
+weighted score. Coverage can differ between a local, anonymous, or authenticated
+audit, so read it alongside the score.
+
+Markdown and HTML reports show the same coverage summary. JSON includes a
+`coverage` object with `evaluated`, `total`, `unknown_count`, and an `unknown`
+list. Each unknown entry has an `id`, `title`, and `reason`.
 
 ## Fix pull requests (approval-gated)
 

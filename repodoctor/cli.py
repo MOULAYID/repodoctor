@@ -10,7 +10,7 @@ from . import __version__
 from .ai import ai_configured, ai_suggestions
 from .checks import run_checks, score
 from .fixes import create_fix_pr, estimated_score, plan_fixes
-from .report import as_html, as_json, markdown, terminal
+from .report import as_html, as_json, markdown, terminal, terminal_coverage
 from .sources import GitHubError, load_github, load_local, parse_repo
 
 
@@ -61,6 +61,7 @@ def cmd_report(args):
         with open(args.output, "w", encoding="utf-8") as fh:
             fh.write(text)
         print(f"Wrote {args.output} (score {value}/100, grade {grade}).")
+        print(terminal_coverage(checks))
     else:
         print(text, end="")
     return 0
@@ -80,6 +81,7 @@ def cmd_fix(args):
     after, _ = estimated_score(checks, plan, score)
     print(f"{data['owner']}/{data['repo']}: score {value}/100 (grade {grade}) "
           f"-> ~{after}/100 after fixes.")
+    print(terminal_coverage(checks))
     if not plan:
         print("No safe mechanical fixes to apply. Nice repo.")
         return 0

@@ -215,6 +215,49 @@ class TestSourcesAndReports(unittest.TestCase):
         self.assertEqual(parsed["score"], value)
         self.assertIn("<table>", as_html("o", "r", checks, value, grade))
 
+    def test_coverage_counts_all_evaluated_statuses_and_lists_unknown_reasons(self):
+        checks = [
+            {"id": status, "title": status.title(), "status": status, "evidence": "Evaluated.",
+             "fix": "", "weight": 1}
+            for status in ("pass", "warn", "fail")
+        ]
+        reasons = [
+            {"id": "branch", "title": "Branch protection", "reason": "Needs admin access."},
+            {"id": "workflow", "title": "Workflow permissions", "reason": "Contents unavailable."},
+        ]
+        checks.extend(dict(item, evidence=item["reason"], status="unknown", fix="", weight=5)
+                      for item in reasons)
+
+        summary = "Audit coverage: 3/5 checks evaluated (2 unknown)."
+        for render in (terminal, markdown, as_html):
+            with self.subTest(format=render.__name__):
+                output = render("o", "r", checks, *score(checks))
+                self.assertLess(output.index("50/100"), output.index(summary))
+                for item in reasons:
+                    self.assertIn(item["title"], output)
+                    self.assertIn(item["reason"], output)
+
+        payload = json.loads(as_json("o", "r", checks, *score(checks)))
+        self.assertEqual(payload["score"], 50)
+        self.assertEqual(payload["checks"], checks)
+        self.assertEqual(payload["coverage"],
+                         {"evaluated": 3, "total": 5, "unknown_count": 2, "unknown": reasons})
+
+    def test_coverage_handles_no_unknown_and_all_unknown(self):
+        checks = run_checks(good_data(), now=NOW)
+        payload = json.loads(as_json("o", "r", checks, *score(checks)))
+        self.assertEqual(payload["coverage"],
+                         {"evaluated": len(checks), "total": len(checks),
+                          "unknown_count": 0, "unknown": []})
+        self.assertNotIn("<h2>Unknown checks</h2>", as_html("o", "r", checks, *score(checks)))
+
+        checks = [{"id": "ci", "title": "CI <check>", "status": "unknown",
+                   "evidence": "Missing <workflow>", "fix": "", "weight": 1}]
+        output = as_html("o", "r", checks, *score(checks))
+        self.assertIn("0/1 checks evaluated (1 unknown).", output)
+        self.assertIn("<strong>CI &lt;check&gt;</strong>: Missing &lt;workflow&gt;", output)
+        self.assertNotIn("<workflow>", output)
+
     def test_html_escapes(self):
         checks = [{"id": "x", "title": "<script>", "status": "fail",
                    "evidence": "<b>bad</b>", "fix": "fix", "weight": 1}]
@@ -236,6 +279,8 @@ class TestCli(unittest.TestCase):
             code, out = self._run(["check", "--local", tmp])
             self.assertEqual(code, 0)
             self.assertIn("Health score:", out)
+            self.assertRegex(out, r"Health score: [^\n]+\nAudit coverage: \d+/\d+ checks evaluated")
+            self.assertIn("Unknown - Branch protection: Local mode: needs GitHub API.", out)
 
     def test_fix_local_is_dry_run(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -243,6 +288,8 @@ class TestCli(unittest.TestCase):
             code, out = self._run(["fix", "--local", tmp])
             self.assertEqual(code, 0)
             self.assertIn("LICENSE", out)
+            self.assertIn("Audit coverage:", out)
+            self.assertIn("Unknown - Branch protection: Local mode: needs GitHub API.", out)
             self.assertIn("nothing was changed", out)
             self.assertFalse(Path(tmp, "LICENSE").exists())
 
@@ -282,6 +329,27 @@ class TestCli(unittest.TestCase):
             stream.flush()
             report = json.loads(stream.buffer.getvalue().decode("cp1252"))
         self.assertIn(data["meta"]["description"], str(report))
+
+    def test_report_files_include_coverage(self):
+        data = good_data()
+        data["branch_protection"] = None
+        with tempfile.TemporaryDirectory() as tmp, mock.patch(
+            "repodoctor.cli.load_github", return_value=data
+        ):
+            for fmt in ("md", "json", "html"):
+                with self.subTest(format=fmt):
+                    path = Path(tmp, f"report.{fmt}")
+                    code, out = self._run(["report", "o/r", "--format", fmt, "-o", str(path)])
+                    self.assertEqual(code, 0)
+                    self.assertIn("22/23 checks evaluated (1 unknown).", out)
+                    self.assertIn("Could not read protection (needs admin/token).", out)
+                    written = path.read_text(encoding="utf-8")
+                    if fmt == "json":
+                        self.assertEqual(json.loads(written)["coverage"]["unknown"][0]["id"],
+                                         "branch_protection")
+                    else:
+                        self.assertIn("22/23 checks evaluated (1 unknown).", written)
+                        self.assertIn("Could not read protection (needs admin/token).", written)
 
     def test_report_json_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
