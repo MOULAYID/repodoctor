@@ -25,4 +25,5 @@ jobs:
         shell: pwsh
         run: |
           python -X tracemalloc=5 -W error::ResourceWarning -m unittest discover -s tests 2>&1 | Tee-Object -Variable output
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($output -match 'ResourceWarning:') { exit 1 }

@@ -4,12 +4,13 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import textwrap
 
 from . import __version__
 from .ai import ai_configured, ai_suggestions
 from .checks import run_checks, score
 from .fixes import create_fix_pr, estimated_score, plan_fixes
-from .report import as_html, as_json, markdown, terminal
+from .report import as_html, as_json, markdown, terminal, terminal_coverage
 from .sources import GitHubError, load_github, load_local, parse_repo
 
 
@@ -60,6 +61,7 @@ def cmd_report(args):
         with open(args.output, "w", encoding="utf-8") as fh:
             fh.write(text)
         print(f"Wrote {args.output} (score {value}/100, grade {grade}).")
+        print(terminal_coverage(checks))
     else:
         print(text, end="")
     return 0
@@ -79,6 +81,7 @@ def cmd_fix(args):
     after, _ = estimated_score(checks, plan, score)
     print(f"{data['owner']}/{data['repo']}: score {value}/100 (grade {grade}) "
           f"-> ~{after}/100 after fixes.")
+    print(terminal_coverage(checks))
     if not plan:
         print("No safe mechanical fixes to apply. Nice repo.")
         return 0
@@ -86,7 +89,7 @@ def cmd_fix(args):
     for item in plan:
         print(f"  {item['action']:6} {item['path']} - {item['reason']}")
         if args.show_content:
-            print("  " + "\n  ".join(item["content"].splitlines()[:20]))
+            print(textwrap.indent(item["content"].rstrip("\n"), "  "))
     if args.dry_run or args.local:
         print("\nDry run: nothing was changed."
               + (" Local mode never writes; run fix on owner/repo to open a PR."
@@ -94,7 +97,7 @@ def cmd_fix(args):
         return 0
     if not args.yes:
         print("\nApproval required: re-run with --yes to create branch "
-              f"repodoctor/fixes-<date> and open ONE pull request. "
+              f"repodoctor/fixes-<date>-<id> and open ONE pull request. "
               "RepoDoctor never pushes to the default branch and never merges.")
         return 2
     token = os.environ.get("GITHUB_TOKEN")
@@ -145,7 +148,7 @@ def build_parser():
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         try:
-            stream.reconfigure(errors="replace")
+            stream.reconfigure(errors="backslashreplace")
         except (AttributeError, ValueError):
             pass
     args = build_parser().parse_args(argv)

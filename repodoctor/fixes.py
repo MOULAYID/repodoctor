@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import re
 from datetime import date
+from uuid import uuid4
 
 from .sources import API, GitHubError, _request
 
@@ -189,7 +190,7 @@ def plan_fixes(data, checks, owner_name=None):
                 "readme_badges")
     if status.get("workflow_permissions") == "warn":
         for path in sorted(files):
-            if path.startswith(".github/workflows/") and contents.get(path) and \
+            if path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml")) and contents.get(path) and \
                     not re.search(r"(?m)^permissions\s*:", contents[path]):
                 add(path, contents[path].rstrip("\n") + "\n\npermissions:\n  contents: read\n",
                     "Least-privilege GITHUB_TOKEN for this workflow.",
@@ -214,13 +215,11 @@ def create_fix_pr(owner, repo, plan, token, score_before, score_after):
     branch_default = meta.get("default_branch") or "main"
     ref = _request(f"{base}/git/ref/heads/{branch_default}", token)
     sha = ref["object"]["sha"]
-    branch = f"repodoctor/fixes-{date.today().isoformat()}"
-    try:
-        _request(f"{base}/git/refs", token, method="POST",
-                 payload={"ref": f"refs/heads/{branch}", "sha": sha})
-    except GitHubError as exc:
-        if " 422" not in str(exc):
-            raise
+    branch = f"repodoctor/fixes-{date.today().isoformat()}-{uuid4().hex[:12]}"
+    if branch == branch_default:
+        raise GitHubError("The generated fix branch matches the default branch.")
+    _request(f"{base}/git/refs", token, method="POST",
+             payload={"ref": f"refs/heads/{branch}", "sha": sha})
     for item in plan:
         payload = {"message": f"repodoctor: {item['action']} {item['path']}",
                    "content": base64.b64encode(item["content"].encode()).decode(),
