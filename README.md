@@ -85,7 +85,7 @@ list. Each unknown entry has an `id`, `title`, and `reason`.
 ## Fix pull requests (approval-gated)
 
 ```bash
-python -m repodoctor fix owner/repo --dry-run   # preview file list, changes nothing
+python -m repodoctor fix owner/repo --dry-run   # preview unified diffs, changes nothing
 python -m repodoctor fix owner/repo --dry-run --show-content
 python -m repodoctor fix owner/repo --yes       # requires GITHUB_TOKEN in the environment
 ```
@@ -113,6 +113,25 @@ python -m repodoctor report owner/repo --format md -o health.md
 python -m repodoctor report owner/repo --format html -o health.html
 python -m repodoctor check owner/repo --format json
 ```
+
+## Save one audit and reuse it offline
+
+Run these commands from the clone in Windows PowerShell or a POSIX shell:
+
+```powershell
+python -m repodoctor check MOULAYID/foundercrew --save-audit audit.json
+python -m repodoctor fix --from-audit audit.json --dry-run
+python -m repodoctor report --from-audit audit.json --format md -o health.md
+python -m repodoctor report --from-audit audit.json --format json -o health.json
+python -m repodoctor report --from-audit audit.json --format html -o health.html
+```
+
+Only the first command calls GitHub. The timestamped audit records the score,
+checks, and proposed fixes from that run. Each export uses those same results.
+Dry-run shows the full unified diff for each proposed file. Saved audits can
+include planned file contents and original text for updated files, so handle
+them as you would the audited repository. To open a fix PR, run `fix --yes`
+against the live repository for a fresh audit.
 
 ## Optional AI suggestions
 

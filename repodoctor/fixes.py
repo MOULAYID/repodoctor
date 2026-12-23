@@ -8,6 +8,7 @@ branch, never merges, and never closes issues.
 from __future__ import annotations
 
 import base64
+import difflib
 import re
 from datetime import date
 from uuid import uuid4
@@ -144,7 +145,7 @@ def badge_row(owner, repo):
 
 
 def plan_fixes(data, checks, owner_name=None):
-    """Return list of {path, content, reason, check_id, action}."""
+    """Return list of {path, content, reason, check_id, action, original}."""
     files = set(data.get("files") or set())
     contents = data.get("contents") or {}
     meta = data.get("meta") or {}
@@ -155,7 +156,8 @@ def plan_fixes(data, checks, owner_name=None):
     def add(path, content, reason, check_id):
         plan.append({"path": path, "content": content, "reason": reason,
                      "check_id": check_id,
-                     "action": "update" if path in files else "create"})
+                     "action": "update" if path in files else "create",
+                     "original": contents.get(path, "")})
 
     if status.get("license") == "fail":
         add("LICENSE", _license(owner_name or owner),
@@ -196,6 +198,18 @@ def plan_fixes(data, checks, owner_name=None):
                     "Least-privilege GITHUB_TOKEN for this workflow.",
                     "workflow_permissions")
     return plan
+
+
+def unified_fix_diff(item):
+    path = item["path"]
+    before = "/dev/null" if item["action"] == "create" else f"a/{path}"
+    changes = difflib.unified_diff(
+        item["original"].splitlines(keepends=True),
+        item["content"].splitlines(keepends=True),
+        fromfile=before, tofile=f"b/{path}",
+    )
+    return "".join(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
+                   for line in changes)
 
 
 def estimated_score(checks, plan, score_fn):

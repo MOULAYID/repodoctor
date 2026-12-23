@@ -128,6 +128,13 @@ class TestFixes(unittest.TestCase):
                 create_fix_pr("o", "r", plan, "test-token", 0, 10)
         self.assertEqual(request.call_count, 3)
 
+    def test_unified_diff_preserves_changes_and_missing_final_newlines(self):
+        from repodoctor.fixes import unified_fix_diff
+        self.assertEqual(unified_fix_diff({
+            "path": "README.md", "action": "update", "original": "old", "content": "new\n",
+        }), "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-old\n"
+            "\\ No newline at end of file\n+new\n")
+
     def test_plan_for_bad_repo(self):
         data = bad_data()
         plan = plan_fixes(data, run_checks(data, now=NOW), owner_name="Moulay")
@@ -329,6 +336,75 @@ class TestCli(unittest.TestCase):
             stream.flush()
             report = json.loads(stream.buffer.getvalue().decode("cp1252"))
         self.assertIn(data["meta"]["description"], str(report))
+
+    def test_reuse_one_audit_for_offline_preview_and_all_reports(self):
+        data = good_data()
+        data["branch_protection"] = None
+        data["files"].difference_update({".github/dependabot.yml", "LICENSE"})
+        data["contents"]["README.md"] = "# Example\n\nInstall and usage.\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = Path(tmp, "audit.json")
+            with mock.patch("repodoctor.cli.load_github", return_value=data) as load:
+                code, live = self._run(["check", "o/r", "--format", "json", "--save-audit", str(snapshot)])
+                self.assertEqual(code, 0)
+                load.assert_called_once_with("o", "r")
+            with mock.patch("repodoctor.cli.load_github", side_effect=AssertionError("network")), \
+                 mock.patch("repodoctor.cli.load_local", side_effect=AssertionError("rescan")):
+                args = ["--from-audit", str(snapshot)]
+                code, preview = self._run(["fix", *args, "--dry-run"])
+                self.assertEqual(code, 0)
+                self.assertIn("--- /dev/null\n+++ b/.github/dependabot.yml", preview)
+                self.assertIn('+      interval: "weekly"', preview)
+                self.assertIn("--- a/README.md\n+++ b/README.md", preview)
+                self.assertIn("badge.svg", preview)
+                self.assertIn("+SOFTWARE.", preview)
+                for fmt in ("md", "json", "html"):
+                    code, report = self._run(["report", *args, "--format", fmt])
+                    self.assertEqual(code, 0)
+                    if fmt == "json":
+                        self.assertEqual(json.loads(report), json.loads(live))
+                    else:
+                        self.assertIn("22/23 checks evaluated (1 unknown).", report)
+                saved = json.loads(snapshot.read_text(encoding="utf-8"))
+                self.assertEqual(saved["schema_version"], 1)
+                self.assertTrue(saved["captured_at"].endswith("+00:00"))
+
+    def test_saved_audit_rejects_writes_and_incompatible_arguments(self):
+        with mock.patch("repodoctor.cli.create_fix_pr", side_effect=AssertionError("write")), \
+             mock.patch("repodoctor.cli.load_github", side_effect=AssertionError("network")):
+            for argv in (
+                ["fix", "--from-audit", "x", "--yes"],
+                ["fix", "--from-audit", "x", "--yes", "--dry-run"],
+                ["fix", "--from-audit", "x"],
+                ["report", "o/r", "--from-audit", "x"],
+                ["report", "--from-audit", "x", "--ai"],
+            ):
+                with self.subTest(argv=argv), mock.patch("sys.stderr", new_callable=io.StringIO) as error:
+                    self.assertEqual(self._run(argv)[0], 1)
+                    self.assertIn("--from-audit", error.getvalue())
+
+    def test_report_cannot_overwrite_its_saved_audit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "audit.json")
+            path.write_text("original", encoding="utf-8")
+            with mock.patch("sys.stderr", new_callable=io.StringIO) as error:
+                code, _ = self._run(["report", "--from-audit", str(path), "-o", str(path)])
+            self.assertEqual(code, 1)
+            self.assertIn("output must be different", error.getvalue())
+            self.assertEqual(path.read_text(encoding="utf-8"), "original")
+
+    def test_invalid_or_unsupported_saved_audit_fails_cleanly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "audit.json")
+            for contents, message in (
+                ("{", "Could not read saved audit"),
+                ('{"schema_version": 2}', "Unsupported saved audit schema"),
+                ('{"schema_version": 1}', "Invalid saved audit"),
+            ):
+                path.write_text(contents, encoding="utf-8")
+                with self.subTest(contents=contents), mock.patch("sys.stderr", new_callable=io.StringIO) as error:
+                    self.assertEqual(self._run(["report", "--from-audit", str(path)])[0], 1)
+                    self.assertIn(message, error.getvalue())
 
     def test_report_files_include_coverage(self):
         data = good_data()
