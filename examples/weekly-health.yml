@@ -1,0 +1,32 @@
+# Copy this into YOUR repo as .github/workflows/repodoctor.yml
+# Weekly: audit this repo and open/update a health issue.
+# (It never pushes code. Fix PRs are opened by you, locally, with --yes.)
+name: RepoDoctor weekly health check
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"  # Mondays 09:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install RepoDoctor
+        run: pip install git+https://github.com/MOULAYID/repodoctor
+      - name: Audit and report
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          repodoctor report "$GITHUB_REPOSITORY" --format md -o /tmp/health.md
+          cat /tmp/health.md >> "$GITHUB_STEP_SUMMARY"
+          # Optional: open/update a tracking issue with the report
+          # gh issue create --title "RepoDoctor weekly health report" --body-file /tmp/health.md || true
+        # gh needs GH_TOKEN; uncomment and add env GH_TOKEN if you enable it.

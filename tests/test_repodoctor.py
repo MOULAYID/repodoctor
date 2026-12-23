@@ -1,0 +1,233 @@
+import io
+import json
+import os
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest import mock
+
+from repodoctor.checks import run_checks, score
+from repodoctor.cli import main
+from repodoctor.fixes import estimated_score, plan_fixes
+from repodoctor.report import as_html, as_json, markdown, terminal
+from repodoctor.sources import load_local, parse_repo
+
+NOW = datetime(2026, 12, 23, tzinfo=timezone.utc)
+README = "# Demo\n\n" + "Install: pip install demo. Usage: demo run. " * 30 + \
+    "\n![Tests](https://github.com/o/r/actions/workflows/tests.yml/badge.svg)\nDemo: https://o.github.io/r/\n"
+
+
+def good_data():
+    return {
+        "meta": {"description": "A genuinely useful demo repository for testing",
+                 "topics": ["python", "cli", "automation"],
+                 "homepage": "https://o.github.io/r/", "language": "Python"},
+        "files": {"README.md", "LICENSE", "CONTRIBUTING.md", "SECURITY.md", ".gitignore",
+                  ".github/workflows/tests.yml", ".github/dependabot.yml",
+                  ".github/ISSUE_TEMPLATE/bug_report.md", "tests/test_demo.py"},
+        "contents": {"README.md": README,
+                     ".github/workflows/tests.yml":
+                         "name: Tests\npermissions:\n  contents: read\n"
+                         "jobs:\n  t:\n    steps:\n      - uses: actions/checkout@v4\n"},
+        "issues": [], "prs": [], "releases": 2,
+        "last_commit": (NOW - timedelta(days=3)).isoformat(),
+        "branch_protection": True, "local": False, "owner": "o", "repo": "r",
+    }
+
+
+def bad_data():
+    return {"meta": {"description": "", "topics": [], "homepage": "", "language": "Python"},
+            "files": {"main.py"}, "contents": {},
+            "issues": [{"number": 1, "title": "old",
+                        "updated_at": (NOW - timedelta(days=200)).isoformat()}],
+            "prs": [{"number": 2, "created_at": (NOW - timedelta(days=60)).isoformat()}],
+            "releases": 0, "last_commit": (NOW - timedelta(days=500)).isoformat(),
+            "branch_protection": False, "local": False, "owner": "o", "repo": "r"}
+
+
+def by_id(checks):
+    return {c["id"]: c for c in checks}
+
+
+class TestChecks(unittest.TestCase):
+    def test_good_repo_scores_high(self):
+        checks = run_checks(good_data(), now=NOW)
+        value, grade = score(checks)
+        self.assertGreaterEqual(value, 90)
+        self.assertEqual(grade, "A")
+
+    def test_bad_repo_scores_low(self):
+        checks = run_checks(bad_data(), now=NOW)
+        value, _ = score(checks)
+        self.assertLess(value, 30)
+        ids = by_id(checks)
+        for cid in ("readme", "license", "ci", "tests", "description", "recency"):
+            self.assertEqual(ids[cid]["status"], "fail", cid)
+
+    def test_stale_issue_and_aging_pr_warn(self):
+        ids = by_id(run_checks(bad_data(), now=NOW))
+        self.assertEqual(ids["stale_issues"]["status"], "warn")
+        self.assertEqual(ids["aging_prs"]["status"], "warn")
+
+    def test_unpinned_action_fails(self):
+        data = good_data()
+        data["contents"][".github/workflows/tests.yml"] += "      - uses: foo/bar@main\n"
+        ids = by_id(run_checks(data, now=NOW))
+        self.assertEqual(ids["pinned_actions"]["status"], "fail")
+
+    def test_missing_workflow_permissions_warns(self):
+        data = good_data()
+        data["contents"][".github/workflows/tests.yml"] = \
+            "name: Tests\njobs:\n  t:\n    steps:\n      - uses: actions/checkout@v4\n"
+        ids = by_id(run_checks(data, now=NOW))
+        self.assertEqual(ids["workflow_permissions"]["status"], "warn")
+
+    def test_unknown_excluded_from_score(self):
+        checks = [{"id": "a", "status": "pass", "weight": 10},
+                  {"id": "b", "status": "unknown", "weight": 90}]
+        self.assertEqual(score(checks), (100, "A"))
+
+    def test_local_mode_marks_api_checks_unknown(self):
+        data = good_data()
+        data["local"] = True
+        ids = by_id(run_checks(data, now=NOW))
+        self.assertEqual(ids["description"]["status"], "unknown")
+        self.assertEqual(ids["license"]["status"], "pass")
+
+
+class TestFixes(unittest.TestCase):
+    def test_plan_for_bad_repo(self):
+        data = bad_data()
+        plan = plan_fixes(data, run_checks(data, now=NOW), owner_name="Moulay")
+        paths = {p["path"] for p in plan}
+        for expected in ("LICENSE", "SECURITY.md", "CONTRIBUTING.md",
+                         ".github/dependabot.yml", ".gitignore",
+                         ".github/ISSUE_TEMPLATE/bug_report.md"):
+            self.assertIn(expected, paths)
+        lic = next(p for p in plan if p["path"] == "LICENSE")
+        self.assertIn("Copyright (c) ", lic["content"])
+        self.assertIn("Moulay", lic["content"])
+
+    def test_plan_empty_for_good_repo(self):
+        data = good_data()
+        self.assertEqual(plan_fixes(data, run_checks(data, now=NOW)), [])
+
+    def test_badge_insertion_and_permissions_fix(self):
+        data = good_data()
+        data["contents"]["README.md"] = "# Demo\n\nInstall and usage. " + "x" * 600
+        data["contents"][".github/workflows/tests.yml"] = \
+            "name: Tests\njobs:\n  t:\n    steps:\n      - uses: actions/checkout@v4\n"
+        plan = plan_fixes(data, run_checks(data, now=NOW))
+        readme_fix = next(p for p in plan if p["path"] == "README.md")
+        self.assertIn("badge.svg", readme_fix["content"])
+        wf_fix = next(p for p in plan if p["path"].endswith("tests.yml"))
+        self.assertIn("permissions:\n  contents: read", wf_fix["content"])
+
+    def test_estimated_score_improves(self):
+        data = bad_data()
+        checks = run_checks(data, now=NOW)
+        before, _ = score(checks)
+        after, _ = estimated_score(checks, plan_fixes(data, checks), score)
+        self.assertGreater(after, before)
+
+    def test_dependabot_language_ecosystem(self):
+        data = bad_data()
+        plan = plan_fixes(data, run_checks(data, now=NOW))
+        dep = next(p for p in plan if p["path"].endswith("dependabot.yml"))
+        self.assertIn('"pip"', dep["content"])
+        self.assertIn('"github-actions"', dep["content"])
+
+
+class TestSourcesAndReports(unittest.TestCase):
+    def test_parse_repo(self):
+        self.assertEqual(parse_repo("MOULAYID/foundercrew"), ("MOULAYID", "foundercrew"))
+        self.assertEqual(parse_repo("https://github.com/MOULAYID/foundercrew.git"),
+                         ("MOULAYID", "foundercrew"))
+        with self.assertRaises(ValueError):
+            parse_repo("just-a-name")
+
+    def test_load_local(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text(README, encoding="utf-8")
+            (root / "LICENSE").write_text("MIT", encoding="utf-8")
+            (root / "tests").mkdir()
+            (root / "tests" / "test_x.py").write_text("def test_x(): pass\n")
+            data = load_local(tmp)
+            ids = by_id(run_checks(data, now=NOW))
+            self.assertEqual(ids["readme"]["status"], "pass")
+            self.assertEqual(ids["license"]["status"], "pass")
+            self.assertEqual(ids["tests"]["status"], "pass")
+
+    def test_reports_render(self):
+        checks = run_checks(good_data(), now=NOW)
+        value, grade = score(checks)
+        self.assertIn("Health score", terminal("o", "r", checks, value, grade))
+        self.assertIn("| Check |", markdown("o", "r", checks, value, grade))
+        parsed = json.loads(as_json("o", "r", checks, value, grade))
+        self.assertEqual(parsed["score"], value)
+        self.assertIn("<table>", as_html("o", "r", checks, value, grade))
+
+    def test_html_escapes(self):
+        checks = [{"id": "x", "title": "<script>", "status": "fail",
+                   "evidence": "<b>bad</b>", "fix": "fix", "weight": 1}]
+        out = as_html("o", "r", checks, 0, "F")
+        self.assertNotIn("<script>", out)
+
+
+class TestCli(unittest.TestCase):
+    def _run(self, argv):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = main(argv)
+        return code, buf.getvalue()
+
+    def test_check_local_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "README.md").write_text(README, encoding="utf-8")
+            Path(tmp, "LICENSE").write_text("MIT", encoding="utf-8")
+            code, out = self._run(["check", "--local", tmp])
+            self.assertEqual(code, 0)
+            self.assertIn("Health score:", out)
+
+    def test_fix_local_is_dry_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "main.py").write_text("print(1)\n")
+            code, out = self._run(["fix", "--local", tmp])
+            self.assertEqual(code, 0)
+            self.assertIn("LICENSE", out)
+            self.assertIn("nothing was changed", out)
+            self.assertFalse(Path(tmp, "LICENSE").exists())
+
+    def test_fix_without_yes_refuses(self):
+        with mock.patch("repodoctor.cli.load_github", return_value=bad_data()):
+            code, out = self._run(["fix", "o/r"])
+        self.assertEqual(code, 2)
+        self.assertIn("Approval required", out)
+
+    def test_fix_dry_run_remote(self):
+        with mock.patch("repodoctor.cli.load_github", return_value=bad_data()):
+            code, out = self._run(["fix", "o/r", "--dry-run"])
+        self.assertEqual(code, 0)
+        self.assertIn("Planned changes", out)
+
+    def test_report_json_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "README.md").write_text(README, encoding="utf-8")
+            code, out = self._run(["report", "--local", tmp, "--format", "json"])
+            self.assertEqual(code, 0)
+            self.assertIn("score", json.loads(out))
+
+    def test_ai_without_key_still_audits(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {}, clear=True):
+            Path(tmp, "README.md").write_text(README, encoding="utf-8")
+            code, out = self._run(["check", "--local", tmp, "--ai"])
+            self.assertEqual(code, 0)
+            self.assertIn("Health score:", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

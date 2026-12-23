@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RepoDoctor — Your repo, maintained while you sleep</title>
+<meta name="description" content="RepoDoctor audits your GitHub repo, scores its health 0-100, and opens approval-gated fix pull requests you just review and merge.">
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--text:#e6edf3;--muted:#9da7b3;--accent:#3fb950;--warn:#d29922}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+.wrap{max-width:960px;margin:0 auto;padding:0 20px}
+header{padding:80px 0 40px;text-align:center}
+h1{font-size:52px;margin:0 0 8px;letter-spacing:-1px}
+.tag{font-size:24px;color:var(--accent);font-weight:700;margin:0 0 16px}
+.sub{color:var(--muted);max-width:640px;margin:0 auto 28px;font-size:18px}
+.cta{display:inline-block;background:var(--accent);color:#06280f;font-weight:800;padding:12px 24px;border-radius:8px;text-decoration:none;margin:4px}
+.cta.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+section{padding:36px 0;border-top:1px solid var(--line)}
+h2{font-size:30px;margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+.card h3{margin:0 0 8px}.card p{color:var(--muted);margin:0}
+pre{background:#010409;border:1px solid var(--line);border-radius:12px;padding:20px;overflow-x:auto;font-size:14px}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:10px;text-align:left}
+.pass{color:var(--accent);font-weight:700}.warn{color:var(--warn);font-weight:700}
+.score{font-size:64px;font-weight:800;color:var(--accent)}
+footer{padding:40px 0;color:var(--muted);text-align:center;border-top:1px solid var(--line)}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>🩺 RepoDoctor</h1>
+  <p class="tag">Your repo, maintained while you sleep.</p>
+  <p class="sub">One command audits your GitHub repo, scores its health 0–100, and prepares
+  approval-gated fix pull requests you just review and merge. Audits tell you what's wrong.
+  RepoDoctor also writes the fix — and nothing happens without your approval.</p>
+  <a class="cta" href="https://github.com/MOULAYID/repodoctor">Get it on GitHub</a>
+  <a class="cta ghost" href="#quickstart">Quickstart</a>
+</header>
+
+<section>
+  <h2>How it works</h2>
+  <div class="grid">
+    <div class="card"><h3>1. Check</h3><p><code>repodoctor check owner/repo</code> — 20+ checks across README, license, CI, supply chain, and maintenance, each with evidence and a fix hint.</p></div>
+    <div class="card"><h3>2. Preview</h3><p><code>repodoctor fix owner/repo --dry-run</code> shows the exact safe fixes: LICENSE, SECURITY.md, dependabot, issue templates, workflow permissions, badges.</p></div>
+    <div class="card"><h3>3. Approve</h3><p>With <code>--yes</code> and your token, RepoDoctor opens <strong>one</strong> PR on its own branch. Never pushes to main. Never merges. You review; you decide.</p></div>
+  </div>
+</section>
+
+<section id="quickstart">
+  <h2>Quickstart</h2>
+  <p>Zero dependencies. Python 3.11+ standard library only.</p>
+<pre>git clone https://github.com/MOULAYID/repodoctor
+cd repodoctor
+python -m repodoctor check MOULAYID/foundercrew
+python -m repodoctor fix MOULAYID/foundercrew --dry-run</pre>
+  <p>Real output against a real repo:</p>
+<pre>RepoDoctor report for MOULAYID/foundercrew
+Health score: 93/100 (grade A)
+
+<span class="pass">[PASS]</span> README exists · CI workflow · actions pinned · tests present
+<span class="warn">[WARN]</span> Dependabot config: No dependabot.yml.
+<span class="warn">[WARN]</span> SECURITY.md: No SECURITY.md.
+<span class="warn">[WARN]</span> Issue templates: No issue templates.
+<span class="warn">[WARN]</span> Releases: No releases published.
+
+0 fail, 4 warn.</pre>
+</section>
+
+<section>
+  <h2>What it checks</h2>
+  <table>
+    <tr><th>Area</th><th>Checks</th></tr>
+    <tr><td>README</td><td>exists, substance, install + usage, badges, screenshot/demo</td></tr>
+    <tr><td>Trust</td><td>LICENSE, SECURITY.md, CONTRIBUTING, issue templates</td></tr>
+    <tr><td>CI &amp; supply chain</td><td>workflow exists, actions pinned, permissions block, dependabot</td></tr>
+    <tr><td>Repo setup</td><td>description, topics, website, branch protection, .gitignore, tests</td></tr>
+    <tr><td>Maintenance</td><td>stale issues, aging PRs, releases, last-commit recency</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Why not Scorecard or Renovate?</h2>
+  <table>
+    <tr><th></th><th>RepoDoctor</th><th>OpenSSF Scorecard</th><th>Renovate</th></tr>
+    <tr><td>Audience</td><td>solo / small repos</td><td>security teams</td><td>any repo</td></tr>
+    <tr><td>Opens fix PRs</td><td><strong>yes, approval-gated</strong></td><td>no</td><td>dependency PRs only</td></tr>
+    <tr><td>Setup</td><td>one command, zero deps</td><td>Action + config</td><td>app + config</td></tr>
+  </table>
+  <p>Honest limit: fixes are mechanical files and config, not code changes. RepoDoctor
+  doesn't replace deep security analysis — it removes the boilerplate debt solo
+  maintainers never get around to.</p>
+</section>
+
+<section>
+  <h2>FAQ</h2>
+  <div class="grid">
+    <div class="card"><h3>Does it need a token?</h3><p>No for public audits. A token raises rate limits and is required only to open a fix PR.</p></div>
+    <div class="card"><h3>Will it spam my repo?</h3><p>No. Audits are read-only; fixes need <code>--yes</code> and arrive as one reviewable PR.</p></div>
+    <div class="card"><h3>AI?</h3><p>Optional. With any OpenAI-compatible key, <code>--ai</code> adds README suggestions and issue triage. Without one, everything else works — no fake AI.</p></div>
+    <div class="card"><h3>Weekly check?</h3><p>Copy the example workflow and get a health report every Monday. It only reads.</p></div>
+  </div>
+</section>
+
+<footer>
+  <p>RepoDoctor is MIT-licensed open source by Moulay ·
+  <a href="https://github.com/MOULAYID/repodoctor">github.com/MOULAYID/repodoctor</a></p>
+</footer>
+</div>
+</body>
+</html>
