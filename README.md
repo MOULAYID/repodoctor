@@ -1,7 +1,7 @@
 # RepoDoctor
 
 [![Tests](https://github.com/MOULAYID/repodoctor/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/MOULAYID/repodoctor/actions/workflows/tests.yml?query=branch%3Amain)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/MOULAYID/repodoctor/blob/main/LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 
 **Your repo, maintained while you sleep.**
@@ -133,6 +133,41 @@ include planned file contents and original text for updated files, so handle
 them as you would the audited repository. To open a fix PR, run `fix --yes`
 against the live repository for a fresh audit.
 
+## Compare two saved audits
+
+Run a fresh check when you want an updated snapshot. Compare it with an earlier
+audit of the same repository, including saved audits from v0.2:
+
+```powershell
+python -m repodoctor check MOULAYID/foundercrew --save-audit current.json
+python -m repodoctor compare audit.json current.json
+python -m repodoctor compare audit.json current.json --format json
+```
+
+Comparison is offline and shows both capture times, scores, and coverage.
+Checks are matched by ID. A change toward failure is a regression. A change
+toward passing is a recovery. Newly unknown and newly evaluated checks appear
+in their own groups with the evidence from both audits. Added and removed
+checks appear separately, because the two audits may have different check
+lists. Compare snapshots collected with similar access when interpreting a
+score change.
+
+## Install from a package
+
+To install from this checkout, run `python -m pip install .`. The installed
+command is `repodoctor`. Once v0.3.0 is published to PyPI, run
+`pipx install repodoctor==0.3.0` for an isolated install, or
+`python -m pip install repodoctor==0.3.0` in a virtual environment.
+
+Maintainers can build and validate the wheel and source distribution in a
+build environment:
+
+```powershell
+python -m pip install build twine
+python -m build
+python -m twine check --strict dist/*
+```
+
 ## Optional AI suggestions
 
 With any OpenAI-compatible key (OpenAI, Gemini, Ollama, …), `--ai` adds
@@ -147,7 +182,7 @@ Without a key everything else works fully. RepoDoctor never fakes AI output.
 
 ## Run it weekly (GitHub Action)
 
-Copy [`examples/weekly-health.yml`](examples/weekly-health.yml) into your repo
+Copy [`examples/weekly-health.yml`](https://github.com/MOULAYID/repodoctor/blob/main/examples/weekly-health.yml) into your repo
 as `.github/workflows/repodoctor.yml`: it audits your repo every Monday and
 puts the report in the workflow summary (optionally as a tracking issue). It
 reads by default; fix PRs are still opened by you, locally, with `--yes`.
@@ -188,4 +223,4 @@ python -m unittest discover -s tests
 python -m repodoctor check --local .
 ```
 
-MIT © Moulay. Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+MIT © Moulay. Contributions welcome — see [CONTRIBUTING.md](https://github.com/MOULAYID/repodoctor/blob/main/CONTRIBUTING.md).

@@ -27,3 +27,24 @@ jobs:
           python -X tracemalloc=5 -W error::ResourceWarning -m unittest discover -s tests 2>&1 | Tee-Object -Variable output
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($output -match 'ResourceWarning:') { exit 1 }
+      - name: Validate distributions and installed CLI
+        if: matrix.python == '3.14'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $expected = python -m repodoctor --version
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+          $wheel = (Get-ChildItem dist/*.whl).FullName
+          $venv = Join-Path $env:RUNNER_TEMP 'repodoctor-package'
+          python -m venv $venv
+          $bin = if ($IsWindows) { Join-Path $venv 'Scripts' } else { Join-Path $venv 'bin' }
+          $python = if ($IsWindows) { Join-Path $bin 'python.exe' } else { Join-Path $bin 'python' }
+          $cli = if ($IsWindows) { Join-Path $bin 'repodoctor.exe' } else { Join-Path $bin 'repodoctor' }
+          Set-Location $env:RUNNER_TEMP
+          & $python -m pip install --no-index --no-deps $wheel
+          $actual = & $cli --version
+          if ($actual -ne $expected) { throw "Expected $expected, installed CLI returned $actual" }
+          & $cli compare --help

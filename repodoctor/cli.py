@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import textwrap
@@ -11,6 +12,7 @@ from . import __version__
 from .ai import ai_configured, ai_suggestions
 from .audit import load_audit, save_audit
 from .checks import run_checks, score
+from .comparison import compare_audits, comparison_text
 from .fixes import create_fix_pr, estimated_score, plan_fixes, unified_fix_diff
 from .report import as_html, as_json, markdown, terminal, terminal_coverage
 from .sources import load_github, load_local, parse_repo
@@ -137,6 +139,15 @@ def cmd_fix(args):
     return 0
 
 
+def cmd_compare(args):
+    comparison = compare_audits(load_audit(args.before), load_audit(args.after))
+    if args.format == "json":
+        print(json.dumps(comparison, indent=2))
+    else:
+        print(comparison_text(comparison))
+    return 0
+
+
 def build_parser():
     p = argparse.ArgumentParser(
         prog="repodoctor",
@@ -173,6 +184,11 @@ def build_parser():
     f.add_argument("--show-content", action="store_true", help="Print generated file contents")
     f.add_argument("--from-audit", metavar="PATH", help="Preview a saved audit offline (requires --dry-run)")
     f.set_defaults(func=cmd_fix)
+    compare = sub.add_parser("compare", help="Compare two saved audits offline")
+    compare.add_argument("before", help="Baseline audit file")
+    compare.add_argument("after", help="Current audit file")
+    compare.add_argument("--format", choices=["text", "json"], default="text")
+    compare.set_defaults(func=cmd_compare)
     return p
 
 
