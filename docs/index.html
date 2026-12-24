@@ -126,8 +126,19 @@ python -m repodoctor report --from-audit audit.json --format md -o health.md
 python -m repodoctor report --from-audit audit.json --format json -o health.json
 python -m repodoctor report --from-audit audit.json --format html -o health.html</code></pre>
     </div>
-    <p id="copy-status" role="status" aria-live="polite"></p>
+    <p class="copy-status" role="status"></p>
     <p class="callout">Dry-run prints a unified diff for every proposed file. Each export uses the saved score, coverage, and evidence.</p>
+  </section>
+  <section id="compare">
+    <h2>Compare audit snapshots</h2>
+    <p class="intro">In v0.3, compare two saved audits of the same repository offline. See check regressions, recoveries, and newly unknown checks alongside the change in score and coverage.</p>
+    <div class="command">
+      <div class="command-head"><span>Compare an earlier and current audit</span><button type="button" data-copy="compare-audits" aria-label="Copy audit comparison commands" hidden>Copy</button></div>
+      <pre tabindex="0" aria-label="Audit comparison commands"><code id="compare-audits">python -m repodoctor check MOULAYID/foundercrew --save-audit current.json
+python -m repodoctor compare audit.json current.json</code></pre>
+    </div>
+    <p class="copy-status" role="status"></p>
+    <p class="intro">The release-pinned quickstart above uses v0.2.0. Use a v0.3 checkout for comparison and keep your earlier snapshot as <code>audit.json</code>.</p>
   </section>
   <section id="checks">
     <h2>What RepoDoctor checks</h2>
@@ -166,8 +177,8 @@ python -m repodoctor report --from-audit audit.json --format html -o health.html
 </footer>
 <script>
   if (navigator.clipboard && window.isSecureContext) {
-    const status = document.getElementById("copy-status");
     document.querySelectorAll("[data-copy]").forEach((button) => {
+      const status = button.closest("section").querySelector(".copy-status");
       button.hidden = false;
       button.addEventListener("click", async () => {
         try {

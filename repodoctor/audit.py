@@ -61,4 +61,6 @@ def load_audit(path):
             or any(not _has_fields(item, _PLAN_FIELDS) or item["action"] not in ("create", "update")
                    for item in audit["plan"])):
         raise ValueError(f"Invalid saved audit: {path}")
+    if len({check["id"] for check in audit["checks"]}) != len(audit["checks"]):
+        raise ValueError(f"Duplicate check IDs in saved audit: {path}")
     return audit
